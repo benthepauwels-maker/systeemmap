@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Systeemmap – verbanden</title>
+<meta name="claude:search" content="Interactieve systeemmap (causal loop diagram) in zwart-wit met dunne gehoekte pijlen. Je scrolt en zoomt vrij; op afstand zie je stippen, dichterbij de namen van de factoren. Hover over een lus om de rest grijs te maken, klik om erop in te zoomen. Een minikaart rechtsboven toont waar je bent.">
+<style>
+/* VOICE: rustig, academisch, zoals de eigen presentatieslides
+   IDEA: een plaat uit een onderzoeksboek die je onder een loep legt
+   PICTURE: de systeemmap zelf, schermvullend
+   COLOUR/TYPE: wit, zwart, grijs, één roze accent voor de minikaart; Neue Haas Grotesk Display
+   LAYOUT: kaart schermvullend; titel linksboven, minikaart rechtsboven, legende en naam onderaan */
+:root{color-scheme:light;--ink:#111;--grey:#c9c9c9;--grey-t:#bdbdbd;--pink:#e49ab4;
+  --font:"Neue Haas Grotesk Display Pro","NHaasGroteskDSPro-55Rg","Neue Haas Grotesk Display","Neue Haas Grotesk Text Pro","Neue Haas Unica","Helvetica Neue",Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#fff;color:var(--ink);font:400 16px/1.3 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#map{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#map.drag{cursor:grabbing}
+.top{position:fixed;left:clamp(16px,2.6vw,50px);top:22px;display:flex;gap:22px;align-items:baseline;pointer-events:none}
+.top h1{font-weight:400;font-size:17px;margin:0}
+.top button{pointer-events:auto;font:inherit;font-size:15px;background:none;border:0;padding:0;color:#8a8a8a;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.top button:hover{color:var(--ink)}
+.top button[hidden]{display:none}
+#mini{position:fixed;right:clamp(16px,2.6vw,50px);top:18px;width:280px;height:146px;cursor:pointer;background:rgba(255,255,255,.9)}
+#mini .e{fill:none;stroke:#bbb;stroke-width:9}
+#mini .n{fill:#aaa}
+#mini .n.on{fill:var(--ink)}
+#mini .n.ctx{fill:#fff;stroke:#aaa;stroke-width:9}
+#mini .n.ctx.on{stroke:var(--ink)}
+#mini .vp{fill:none;stroke:var(--pink);stroke-width:1.2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+.legend{position:fixed;right:clamp(16px,2.6vw,50px);bottom:18px;display:flex;flex-wrap:wrap;gap:10px 34px;align-items:flex-start;font-size:15px;background:rgba(255,255,255,.96);padding:8px 0 8px 14px;max-width:calc(100vw - 32px)}
+.legend div[hidden]{display:none}
+.legend div{display:flex;gap:14px;align-items:flex-start;line-height:1.25}
+.legend svg{flex:none;margin-top:7px}
+.legend .star{width:42px;text-align:center;font-size:17px;line-height:1}
+.how{position:fixed;left:clamp(16px,2.6vw,50px);top:52px;margin:0;padding:0;list-style:none;font-size:14px;line-height:1.35;color:var(--ink);max-width:min(470px,calc(100vw - 360px));background:rgba(255,255,255,.94);pointer-events:none}
+.how li{display:flex;gap:9px;margin:0 0 4px}
+.how .n{flex:none;width:17px;height:17px;border:1px solid var(--ink);border-radius:50%;font-size:11px;line-height:15px;text-align:center;margin-top:1px}
+.how i{font-style:normal;border-bottom:1px solid var(--ink)}
+.how.done{color:#9a9a9a}.how.done .n{border-color:#bbb}.how.done i{border-color:#bbb}
+.m-touch{display:none}
+@media (hover:none){.m-touch{display:inline}.m-desk{display:none}.how li:nth-child(3){display:none}}
+.disc{position:fixed;left:clamp(16px,2.6vw,50px);bottom:18px;margin:0;max-width:min(560px,calc(100vw - 32px));font-size:12px;line-height:1.4;color:#9a9a9a;background:rgba(255,255,255,.94);padding:4px 8px 4px 0}
+/* kaart */
+.edge{fill:none;stroke:var(--ink);stroke-width:var(--sw);transition:stroke .2s}
+.edge.neg{stroke-dasharray:var(--d1) var(--d2)}
+.node text{fill:var(--ink);text-anchor:middle;transition:fill .2s}
+.node .dot{fill:var(--ink);transition:fill .2s,stroke .2s}
+.node.ctx .dot{fill:#fff;stroke:var(--ink);stroke-width:var(--sw)}
+.node .ul{fill:none;stroke:var(--ink);stroke-width:var(--sw);transition:stroke .2s}
+.lbl{font-size:var(--lf);fill:var(--ink);cursor:pointer;transition:fill .2s}
+.lbl.sub{font-size:calc(var(--lf)*.75);cursor:default;pointer-events:none;display:var(--subd)}
+.lhit{fill:transparent;cursor:pointer}
+.lblg:focus{outline:none}
+.lblg:focus-visible .lbl{text-decoration:underline}
+.node:not(.named) text{display:none}
+.node.named .dot{display:none}
+.node:not(.named) .ul{display:none}
+.node text,.lbl{paint-order:stroke;stroke:#fff;stroke-width:var(--halo);stroke-linejoin:round}
+/* focus op een lus */
+svg.f .edge:not(.on){stroke:var(--grey)}
+svg.f .node:not(.on) text{fill:var(--grey-t)}
+svg.f .node:not(.on) .dot{fill:var(--grey)}
+svg.f .node.ctx:not(.on) .dot{fill:#fff;stroke:var(--grey)}
+svg.f .node:not(.on) .ul{stroke:var(--grey)}
+svg.f .lbl:not(.on){fill:var(--grey-t)}
+.disc{position:fixed;left:clamp(16px,2.6vw,50px);bottom:18px;margin:0;max-width:min(520px,calc(100vw - 640px));font-size:12px;line-height:1.4;color:#9a9a9a}
+@media (max-width:1050px){.disc{max-width:calc(100vw - 600px);font-size:11px}}
+@media (max-width:700px){
+  #mini{width:150px;height:78px}
+  .legend{font-size:13px;gap:6px 18px;bottom:12px}
+    .disc{bottom:112px;max-width:calc(100vw - 32px);font-size:11px}
+  .how{max-width:calc(100vw - 190px);font-size:13px}
+}
+</style>
+</head>
+<body>
+<svg id="map" role="img" aria-label="Systeemmap met factoren, oorzakelijke verbanden en lussen">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9.2" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="strokeWidth"><path d="M1 1.4L9.2 5L1 8.6" fill="none" stroke="context-stroke" stroke-width="1"/></marker>
+    <marker id="ahk" viewBox="0 0 10 10" refX="9.2" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="strokeWidth"><path d="M1 1.4L9.2 5L1 8.6" fill="none" stroke="#111" stroke-width="1"/></marker>
+    <marker id="ahg" viewBox="0 0 10 10" refX="9.2" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="strokeWidth"><path d="M1 1.4L9.2 5L1 8.6" fill="none" stroke="#c9c9c9" stroke-width="1"/></marker>
+  </defs>
+  <g id="world"><g id="E"></g><g id="N"></g><g id="L"></g></g>
+</svg>
+
+<div class="top"><h1>systeemmap</h1><button id="reset" hidden>hele map</button></div>
+<ol class="how" id="how">
+  <li><span class="n">1</span><span class="m-desk">Scroll om in en uit te zoomen, sleep om te verschuiven over de systeemmap.</span><span class="m-touch">Knijp om te zoomen, sleep om te verschuiven over de systeemmap.</span></li>
+  <li><span class="n">2</span><span class="m-desk">Wijs een lusnaam aan, bv. <i>(R) vertrouwen</i>: de lus licht op.</span><span class="m-touch">Tik op een lusnaam, bv. <i>(R) vertrouwen</i>, om in te zoomen en de knopen zichtbaar te maken.</span></li>
+  <li><span class="n">3</span><span class="m-desk">Klik op de lusnaam om in te zoomen en de knopen zichtbaar te maken.</span><span class="m-touch">De kaart zoomt in en maakt de knopen zichtbaar.</span></li>
+</ol>
+<svg id="mini" viewBox="300 380 5900 3040" preserveAspectRatio="xMidYMid meet" aria-label="Minikaart: klik om naar die plek te gaan" role="button"><g id="mE"></g><g id="mN"></g><rect class="vp" id="vp"/></svg>
+
+<div class="legend" aria-label="Legende">
+  <div><svg width="42" height="2" aria-hidden="true"><line x1="0" y1="1" x2="42" y2="1" stroke="#111"/></svg>zelfde richting (+)</div>
+  <div><svg width="42" height="2" aria-hidden="true"><line x1="0" y1="1" x2="42" y2="1" stroke="#111" stroke-dasharray="12 9"/></svg>tegengestelde<br>richting (−)</div>
+  <div><span class="star" id="ctxsym" aria-hidden="true">○</span>context, buiten<br>bereik</div>
+  <div id="hblg" hidden><svg width="42" height="18" aria-hidden="true" style="margin-top:0"><rect x="7.5" y="1.5" width="27" height="15" rx="2" fill="none" stroke="#111"/></svg>hefboom</div>
+</div>
+<p class="disc">De systeemmap zelf (factoren, verbanden en lussen) is eigen werk van de auteur. Deze interactieve weergave werd gebouwd met Claude (AI) op basis van die map.</p>
+
+<script>
+{
+/* ---------- gegevens ----------
+   Knopen: positie van de sticky op het FigJam-bord (240 × 240), sectie "Loops".
+   Pijlen: exacte route uit Figma, als hoekpunten. Teken: 1 = volle lijn (+), -1 = stippellijn (−). */
+const W=240;
+const NODES={
+ S1:["schuld voor de vlucht (bij familie en vrienden)",1328,512],
+ S2:["bedrag weekgeld",1696,512],
+ S3:["hulpvraag van familie in herkomstland",2016,512],
+ GN:["geldnood",1520,832],
+ DR:["druk om snel werk te vinden",1984,1120],
+ LO:["loon dankzij werk",2576,1360],
+ WN:["werk onder eigen niveau",1568,1520],
+ VW:["vermoeiend werk (nachtshiften)",1072,1520],
+ TO:["tijd voor opleiding of zoeken naar beter werk",656,1120],
+ NL:["kennis van het nederlands",480,614],
+ KB:["kans op beter werk",1040,832],
+ PA:["participatie van bewoners",3264,710],
+ CT:["contact tussen bewoners en centrum",2576,550],
+ AF:["afhankelijkheid van systeem",3680,710],
+ NB:["negatief beeld samenleving",4015,710],
+ PO:["politieke angst ‘aanzuigeffect’",4350,710],
+ BU:["budget",4560,1126],
+ BZ:["bezetting per centrum",3952,1520],
+ KW:["kwaliteit opvang",3344,1520],
+ TD:["top-down-beheer",2960,1046],
+ TF:["tijd en aandacht voor familie in herkomstland",2344,2566],
+ NW:["groeien van netwerk buiten eigen afkomst",2720,2214],
+ ZI:["zichtbaar worden van gemeenschappelijke interesses",1995,2534],
+ RG:["relaties met andere groepen",3104,2566],
+ SO:["soberheid van collectieve opvang",5504,550],
+ PR:["privacy",5903,854],
+ SC:["sociale controle (gezien worden door anderen)",5504,1175],
+ CO:["bewoners die zich comfortabel voelen in gedeelde ruimtes",5104,854],
+ ON:["ontmoetingen in gemeenschappelijke ruimtes",4736,1878],
+ KC:["kansen voor centrum om alle bewoners te bereiken",3680,1878],
+ DB:["drempels voor activiteiten buiten het centrum",3104,1878],
+ AW:["aanwezigheid in het centrum",4048,2064],
+ NV:["niveau van vaardigheden",1264,2198],
+ GV:["gebruik van vaardigheden",704,2476],
+ ST:["status en rol uit herkomstland",1264,2806],
+ OP:["onzekerheid over resultaat procedure",3392,3088]
+};
+const CONTEXT=["S1","S2","S3","GN","PO","OP"];          // sneeuwvlok op het bord
+const HEFBOOM=["PA","ON","GV","DB","ZI","RG"];                     // onderlijnd
+const EDGES=[["S1","GN",1,[[1448.0,758.0],[1448.0,792.0],[1640.0,792.0],[1640.0,825.5]]],["GN","DR",1,[[1766.0,952.0],[2104.0,952.0],[2104.0,1113.5]]],["DR","WN",1,[[2104.0,1366.0],[2104.0,1640.0],[1814.5,1640.0]]],["WN","VW",1,[[1562.0,1640.0],[1318.5,1640.0]]],["VW","TO",-1,[[1066.0,1640.0],[776.0,1640.0],[776.0,1366.5]]],["TO","KB",1,[[776.0,1114.0],[776.0,952.0],[1033.5,952.0]]],["KB","GN",-1,[[1286.0,952.0],[1513.5,952.0]]],["S2","GN",-1,[[1816.0,758.0],[1816.0,792.0],[1640.0,792.0],[1640.0,825.5]]],["S3","GN",1,[[2136.0,758.0],[2136.0,792.0],[1640.0,792.0],[1640.0,825.5]]],["PO","BU",-1,[[4596.0,830.0],[4680.0,830.0],[4680.0,1119.5]]],["BU","BZ",-1,[[4680.0,1372.0],[4680.0,1640.0],[4198.5,1640.0]]],["BZ","KW",-1,[[3946.0,1640.0],[3590.5,1640.0]]],["KW","TD",-1,[[3338.0,1640.0],[3080.0,1640.0],[3080.0,1292.5]]],["TD","PA",-1,[[3080.0,1040.0],[3080.0,830.0],[3257.5,830.0]]],["PA","AF",-1,[[3510.0,830.0],[3673.5,830.0]]],["AF","NB",1,[[3926.0,830.0],[4008.5,830.0]]],["TF","NW",-1,[[2464.0,2560.0],[2464.0,2334.0],[2713.5,2334.0]]],["NW","RG",1,[[2966.0,2334.0],[3224.0,2334.0],[3224.0,2559.5]]],["RG","TF",-1,[[3224.0,2806.0],[3224.0,2982.0],[2464.0,2982.0],[2464.0,2806.0]]],["S3","TF",1,[[2262.0,632.0],[2300.0,632.0],[2300.0,2686.0],[2337.5,2686.0]]],["PO","SO",1,[[4470.0,704.0],[4470.0,670.0],[5497.5,670.0]]],["SO","PR",-1,[[5750.0,670.0],[6023.0,670.0],[6023.0,847.5]]],["PR","SC",-1,[[6023.0,1100.0],[6023.0,1295.0],[5750.5,1295.0]]],["SC","CO",-1,[[5498.0,1295.0],[5224.0,1295.0],[5224.0,1100.5]]],["ST","GV",1,[[1258.0,2926.0],[824.0,2926.0],[824.0,2722.5]]],["GV","NV",1,[[824.0,2470.0],[824.0,2318.0],[1257.5,2318.0]]],["NV","KB",1,[[1384.0,2198.0],[1384.0,2142.0],[980.0,2142.0],[980.0,1128.0],[1160.0,1128.0],[1160.0,1072.0]]],["WN","ST",-1,[[1688.0,1766.0],[1688.0,2926.0],[1510.5,2926.0]]],["CO","ON",1,[[5098.0,974.0],[4856.0,974.0],[4856.0,1871.5]]],["PA","CT",1,[[3384.0,704.0],[3384.0,670.0],[2822.5,670.0]]],["CT","TD",-1,[[2696.0,796.0],[2696.0,1166.0],[2953.5,1166.0]]],["ON","RG",1,[[4856.0,2124.0],[4856.0,2686.0],[3350.5,2686.0]]],["ON","KC",1,[[4730.0,1998.0],[3926.5,1998.0]]],["KC","PA",1,[[3800.0,1878.0],[3800.0,1008.0],[3384.0,1008.0],[3384.0,950.0]]],["NB","PO",1,[[4261.0,830.0],[4343.5,830.0]]],["AF","AW",1,[[3800.0,710.0],[3800.0,428.0],[2456.0,428.0],[2456.0,2184.0],[4048.0,2184.0]]],["AW","ON",1,[[4294.0,2184.0],[4512.0,2184.0],[4512.0,2048.0],[4736.0,2048.0]]],["VW","AW",-1,[[1192.0,1760.0],[1192.0,1851.0],[4168.0,1851.0],[4168.0,2064.0]]],["DR","LO",1,[[2230.0,1240.0],[2696.0,1240.0],[2696.0,1353.5]]],["LO","GN",-1,[[2696.0,1600.0],[2696.0,1708.0],[1901.0,1708.0],[1901.0,1128.0],[1640.0,1128.0],[1640.0,1072.0]]],["ON","SC",1,[[4982.0,1998.0],[5624.0,1998.0],[5624.0,1421.5]]],["TO","NL",1,[[650.0,1240.0],[432.0,1240.0],[432.0,734.0],[473.5,734.0]]],["NL","KB",1,[[726.0,734.0],[1160.0,734.0],[1160.0,825.5]]],["KB","RG",1,[[1280.0,952.0],[1333.0,952.0],[1333.0,1123.0],[1548.0,1123.0],[1548.0,2859.0],[3038.0,2859.0],[3038.0,2686.0],[3104.0,2686.0]]],["OP","NW",-1,[[3512.0,3088.0],[3512.0,2517.0],[2840.0,2517.0],[2840.0,2454.0]]],["OP","DR",1,[[3386.0,3208.0],[1936.0,3208.0],[1936.0,1240.0],[1977.5,1240.0]]],["OP","NL",-1,[[3512.0,3328.0],[3512.0,3354.0],[367.0,3354.0],[367.0,577.0],[600.0,577.0],[600.0,614.0]]],["KC","DB",-1,[[3674.0,1998.0],[3350.5,1998.0]]],["DB","NW",1,[[3098.0,1998.0],[3032.0,1998.0],[3032.0,2301.3],[2966.5,2301.3]]],["GV","ZI",1,[[944.0,2596.0],[990.0,2596.0],[990.0,2654.0],[1995.0,2654.0]]],["ZI","NW",1,[[2115.0,2528.0],[2115.0,2267.6],[2713.5,2267.6]]]];
+const LOOPS=[
+ {id:"werk-onder-niveau",t:"(R) werk onder niveau",at:[1431,1283],e:["GN>DR","DR>WN","WN>VW","VW>TO","TO>KB","KB>GN"]},
+ {id:"focus-vinden-werk",t:"(B) focus vinden werk",at:[2431,1067],e:["GN>DR","DR>LO","LO>GN"]},
+ {id:"taalkennis",t:"(R) taalkennis",at:[1090,589],e:["TO>NL","NL>KB","KB>GN","GN>DR","DR>WN","WN>VW","VW>TO"]},
+ {id:"vaardigheden",t:"(R) vaardigheden",at:[1081,2480],e:["WN>ST","ST>GV","GV>NV","NV>KB","KB>GN","GN>DR","DR>WN"]},
+ {id:"netwerk",t:"(R) netwerk",at:[2767,2644],e:["TF>NW","NW>RG","RG>TF"]},
+ {id:"vertrouwen",t:"(R) vertrouwen",at:[3061,546],e:["TD>PA","PA>CT","CT>TD"]},
+ {id:"beleid-maakt-afhankelijk",t:"(R) beleid maakt afhankelijk",br:["(R) beleid maakt","afhankelijk"],at:[4216,1239],e:["PO>BU","BU>BZ","BZ>KW","KW>TD","TD>PA","PA>AF","AF>NB","NB>PO"]},
+ {id:"keerzijde-zelfredzaamheid",t:"(B) keerzijde zelfredzaamheid",at:[4328,1761],e:["AF>AW","AW>ON","ON>KC","KC>PA","PA>AF"]},
+ {id:"sociale-controle",t:"(B) sociale controle",at:[5242,1429],e:["ON>SC","SC>CO","CO>ON"]},
+ {id:"collectief-wonen",t:"collectief wonen",at:[5559,835],e:["PO>SO","SO>PR","PR>SC"]},
+ {id:"onzekerheid-procedure",t:"onzekerheid procedure",at:[2712,3045],e:["OP>DR","OP>NW","OP>NL"]}
+];
+
+/* ---------- opbouw ---------- */
+const NS="http://www.w3.org/2000/svg",svg=document.getElementById("map"),world=document.getElementById("world");
+const mk=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const K=1.45;                                   // extra ruimte: posities uit elkaar, tekst blijft even groot
+const C={};for(const id in NODES)C[id]=[(NODES[id][1]+W/2)*K,(NODES[id][2]+W/2)*K];
+const ctr=id=>C[id];
+EDGES.forEach(e=>{e[3]=e[3].map(p=>[p[0]*K,p[1]*K])});
+LOOPS.forEach(L=>{L.at=[L.at[0]*K,L.at[1]*K]});
+const R=26;
+function rounded(P){let d=`M${P[0][0]},${P[0][1]}`;
+  for(let i=1;i<P.length-1;i++){const [a,b,c]=[P[i-1],P[i],P[i+1]];
+    const l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]);if(!l1||!l2)continue;const r=Math.min(R,l1/2,l2/2);
+    const p1=[b[0]+(a[0]-b[0])/l1*r,b[1]+(a[1]-b[1])/l1*r],p2=[b[0]+(c[0]-b[0])/l2*r,b[1]+(c[1]-b[1])/l2*r];
+    d+=`L${p1[0]},${p1[1]}Q${b[0]},${b[1]} ${p2[0]},${p2[1]}`}
+  const z=P[P.length-1];return d+`L${z[0]},${z[1]}`}
+// Laat een pijl beginnen en eindigen net naast de tekst (of de stip) van een knoop.
+// ext[id] = [halve breedte, halve hoogte] van wat er getekend staat, inclusief marge.
+function trim(P,a,b,ext,stub){P=P.map(p=>p.slice());const n=P.length;
+  const fix=(i0,i1,i2,c,h)=>{const A=P[i0],B=P[i1];
+    if(Math.abs(A[0]-B[0])<1){ // verticaal segment
+      const dir=Math.sign(B[1]-c[1])||1;A[0]=c[0];B[0]=c[0];if(P[i2]&&Math.abs(P[i2][0]-B[0])<1&&i2!==i0)P[i2][0]=c[0];
+      A[1]=c[1]+dir*h[1];
+      if((B[1]-A[1])*dir<stub){B[1]=A[1]+dir*stub;if(P[i2])P[i2][1]=B[1]}
+    }else{
+      const dir=Math.sign(B[0]-c[0])||1;A[1]=c[1];B[1]=c[1];
+      A[0]=c[0]+dir*h[0];
+      if((B[0]-A[0])*dir<stub){B[0]=A[0]+dir*stub;if(P[i2])P[i2][0]=B[0]}
+    }};
+  if(n===2){ // recht segment: alleen de eindpunten
+    const ca=C[a],cb=C[b];if(Math.abs(P[0][1]-P[1][1])<1){const y=ca[1];P[0]=[ca[0]+Math.sign(cb[0]-ca[0])*ext[a][0],y];P[1]=[cb[0]-Math.sign(cb[0]-ca[0])*ext[b][0],y]}
+    else{const x=ca[0];P[0]=[x,ca[1]+Math.sign(cb[1]-ca[1])*ext[a][1]];P[1]=[x,cb[1]-Math.sign(cb[1]-ca[1])*ext[b][1]]}return P}
+  fix(0,1,2,C[a],ext[a]);fix(n-1,n-2,n-3,C[b],ext[b]);return P}
+
+const gE=document.getElementById("E"),gN=document.getElementById("N"),gL=document.getElementById("L");
+const edgeEl={},nodeEl={},lblEl={},txt={};
+EDGES.forEach(([a,b,s,P])=>{const k=a+">"+b;
+  edgeEl[k]=mk("path",{d:rounded(P),class:"edge"+(s<0?" neg":""),"marker-end":"url(#ahk)"},gE)});
+function wrap(t,max){const w=t.split(" "),L=[];let c="";for(const x of w){if(c&&(c+" "+x).length>max){L.push(c);c=x}else c=c?c+" "+x:x}c&&L.push(c);return L}
+for(const id in NODES){const [t]=NODES[id],ctx=CONTEXT.includes(id),hb=HEFBOOM.includes(id),[cx,cy]=C[id];
+  const g=mk("g",{class:"node"+(ctx?" ctx":"")},gN);
+  const lines=wrap(t+(ctx?" *":""),15);
+  const tx=mk("text",{},g);lines.forEach(l=>{const s=mk("tspan",{x:cx},tx);s.textContent=l});
+  txt[id]={tx,lines:lines.length,fs:0};
+  mk("circle",{class:"dot",cx,cy,r:12},g);
+  if(hb)mk("rect",{class:"ul",rx:3},g);
+  nodeEl[id]=g;
+  const title=mk("title",{},g);title.textContent=t+(ctx?" (context, buiten bereik)":"")+(hb?" (hefboom)":"");
+}
+/* ---------- lusnamen ---------- */
+const loopSet={};
+LOOPS.forEach(L=>{const nodes=new Set();L.e.forEach(k=>{const [a,b]=k.split(">");nodes.add(a);nodes.add(b)});loopSet[L.id]={nodes,edges:new Set(L.e)};
+  const g=mk("g",{class:"lblg",tabindex:0,role:"button","aria-label":"Lus "+L.t+": inzoomen"},gL);
+  const hit=mk("rect",{class:"lhit"},g);
+  const t=mk("text",{class:"lbl",x:L.at[0],y:L.at[1],"text-anchor":"middle","dominant-baseline":"central"},g);
+  if(L.br){L.br.forEach((l,i)=>{const sp=mk("tspan",{x:L.at[0],dy:i?"1.15em":"-0.575em"},t);sp.textContent=l})}else t.textContent=L.t;
+  let s=null;if(L.sub){s=mk("text",{class:"lbl sub",x:L.at[0],y:L.at[1],"text-anchor":"middle"},g);s.textContent=L.sub}
+  lblEl[L.id]={g,hit,t,s};
+  g.addEventListener("mouseenter",()=>{if(!dragging)focus(L.id)});
+  g.addEventListener("mouseleave",()=>focus(selected));
+  g.addEventListener("focus",()=>focus(L.id));
+  g.addEventListener("blur",()=>focus(selected));
+  g.addEventListener("click",e=>{e.stopPropagation();if(moved)return;select(L.id)});
+  g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(L.id)}});
+});
+
+/* ---------- minikaart ---------- */
+const mini=document.getElementById("mini"),mE=document.getElementById("mE"),mN=document.getElementById("mN"),vpR=document.getElementById("vp");
+const miniN={};
+{const ext={};for(const id in NODES)ext[id]=[0,0];
+ EDGES.forEach(([a,b,s,P])=>{const Q=trim(P,a,b,ext,0);mk("polyline",{class:"e",points:Q.map(p=>p.join(",")).join(" ")},mE)});}
+for(const id in NODES){const c=C[id];miniN[id]=mk("circle",{class:"n"+(CONTEXT.includes(id)?" ctx":""),cx:c[0],cy:c[1],r:55},mN)}
+
+/* ---------- lus focus en selectie ---------- */
+let selected=null;
+const resetBtn=document.getElementById("reset"),ctxsym=document.getElementById("ctxsym"),hblg=document.getElementById("hblg");
+function focus(id){
+  svg.classList.toggle("f",!!id);
+  const S=id?loopSet[id]:null;
+  for(const k in edgeEl){const on=S&&S.edges.has(k);edgeEl[k].classList.toggle("on",!!on);edgeEl[k].setAttribute("marker-end",!id||on?"url(#ahk)":"url(#ahg)")}
+  for(const n in NODES){const on=S&&S.nodes.has(n);nodeEl[n].classList.toggle("on",!!on);miniN[n].classList.toggle("on",!!on)}
+  for(const l in lblEl){const on=l===id;lblEl[l].t.classList.toggle("on",on);lblEl[l].s&&lblEl[l].s.classList.toggle("on",on)}
+}
+function loopBox(id){const S=loopSet[id];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  const add=(x,y)=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)};
+  S.nodes.forEach(n=>{add(C[n][0]-150,C[n][1]-110);add(C[n][0]+150,C[n][1]+110)});
+  EDGES.forEach(([a,b,s,P])=>{if(S.edges.has(a+">"+b))P.forEach(p=>add(p[0],p[1]))});
+  const L=LOOPS.find(x=>x.id===id);add(L.at[0]-200,L.at[1]-40);add(L.at[0]+200,L.at[1]+20);
+  const p=60;return{x:x0-p,y:y0-p,w:x1-x0+2*p,h:y1-y0+2*p}}
+function select(id,noHash){selected=id;document.getElementById("how").classList.add("done");focus(id);resetBtn.hidden=false;lastScale=0;animateTo(loopBox(id));if(!noHash)setHash(id)}
+function clearSel(){selected=null;focus(null);lastScale=0;apply();setHash("")}
+function showAll(){selected=null;focus(null);setHash("");resetBtn.hidden=true;lastScale=0;animateTo(FULL)}
+resetBtn.addEventListener("click",showAll);
+
+/* ---------- zoom en verschuiven ---------- */
+let FULL;{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(x,y)=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)};
+  for(const id in C)add(...C[id]);EDGES.forEach(e=>e[3].forEach(p=>add(...p)));FULL={x:x0-80,y:y0-80,w:x1-x0+160,h:y1-y0+160}}
+mini.setAttribute("viewBox",`${FULL.x} ${FULL.y} ${FULL.w} ${FULL.h}`);
+let vb={...FULL};
+function pads(){const sw=innerWidth;return sw<700?{t:110,b:170,l:12,r:12}:{t:170,b:130,l:40,r:40}}
+function fit(r){const W0=innerWidth,H0=innerHeight,p=pads(),aw=W0-p.l-p.r,ah=H0-p.t-p.b;
+  const s=Math.max(r.w/aw,r.h/ah);return{x:r.x-p.l*s-(aw*s-r.w)/2,y:r.y-p.t*s-(ah*s-r.h)/2,w:W0*s,h:H0*s}}
+const T=0.27;          // vanaf deze zoom krijgen alle knopen hun naam
+let lastScale=0;
+function apply(){svg.setAttribute("viewBox",`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const scale=innerWidth/vb.w;
+  world.style.setProperty("--sw",(1.05/scale)+"px");
+  world.style.setProperty("--d1",(6/scale)+"px");world.style.setProperty("--d2",(5/scale)+"px");
+  const lpx=Math.min(15,Math.max(10,innerWidth*0.0088));world.style.setProperty("--lf",(lpx/scale)+"px");
+  const zoomed=scale>=T||!!selected;ctxsym.textContent=zoomed?"*":"○";hblg.hidden=!zoomed;
+  world.style.setProperty("--halo",(7/scale)+"px");world.style.setProperty("--subd",scale>=T||selected==="focus-vinden-werk"?"inline":"none");
+  vpR.setAttribute("x",vb.x);vpR.setAttribute("y",vb.y);vpR.setAttribute("width",vb.w);vpR.setAttribute("height",vb.h);
+  if(lastScale&&Math.abs(scale-lastScale)/scale<0.015)return;
+  lastScale=scale;
+  const S=selected?loopSet[selected]:null,ext={},gap=7/scale,r=Math.min(4.2,Math.max(2.6,innerWidth*0.0027))/scale;
+  const fs=Math.max(30,13.5/scale),lh=fs*1.18;
+  for(const id in NODES){const g=nodeEl[id],[cx,cy]=C[id],named=scale>=T||(S&&S.nodes.has(id));
+    g.classList.toggle("named",named);
+    const dot=g.querySelector(".dot");dot.setAttribute("r",r);
+    const ul=g.querySelector(".ul");
+    if(named){const T0=txt[id];T0.tx.setAttribute("font-size",fs);
+      const n=T0.lines,y0=cy-(n-1)*lh/2+fs*.34;[...T0.tx.children].forEach((sp,i)=>sp.setAttribute("y",y0+i*lh));
+      let w=0;[...T0.tx.children].forEach(sp=>{try{w=Math.max(w,sp.getComputedTextLength())}catch(e){}});
+      const h=(n-1)*lh+fs*.95;
+      const px=fs*.45,py=fs*.35;
+      ext[id]=[w/2+gap+(ul?px:0),h/2+gap+(ul?py:0)];
+      if(ul){ul.setAttribute("x",cx-w/2-px);ul.setAttribute("y",cy-h/2-py);ul.setAttribute("width",w+2*px);ul.setAttribute("height",h+2*py);ul.setAttribute("rx",fs*.12)}
+    }else{ext[id]=[r+3/scale,r+3/scale];
+}
+  }
+  EDGES.forEach(([a,b,s,P])=>edgeEl[a+">"+b].setAttribute("d",rounded(trim(P,a,b,ext,14/scale))));
+  for(const l in lblEl){const {hit,t,s}=lblEl[l];
+    if(s)s.setAttribute("y",lblEl[l].t.getAttribute("y")*1+lpx/scale*1.15);
+    try{const bb=t.getBBox();let x=bb.x,w=bb.width,h=bb.height;if(s){const sb=s.getBBox();if(sb.width){x=Math.min(x,sb.x);w=Math.max(w,sb.width);h=sb.y+sb.height-bb.y}}
+    const p=8/scale;hit.setAttribute("x",x-p);hit.setAttribute("y",bb.y-p);hit.setAttribute("width",w+2*p);hit.setAttribute("height",h+2*p)}catch(e){}}
+}
+let anim;
+function animateTo(r){const to=fit(r),from={...vb},t0=performance.now(),D=matchMedia("(prefers-reduced-motion: reduce)").matches?0:650;
+  cancelAnimationFrame(anim);
+  const step=now=>{const p=D?1:Math.min(1,(now-t0)/D),e=1-Math.pow(1-p,3);
+    const w=Math.exp(Math.log(from.w)+(Math.log(to.w)-Math.log(from.w))*e);
+    const kk=Math.abs(to.w-from.w)<1e-6?e:(w-from.w)/(to.w-from.w);
+    vb={x:from.x+(to.x-from.x)*kk,y:from.y+(to.y-from.y)*kk,w,h:from.h*(w/from.w)};apply();if(p<1)anim=requestAnimationFrame(step)};
+  anim=requestAnimationFrame(step)}
+function zoomAt(f,cx,cy){const px=vb.x+cx/innerWidth*vb.w,py=vb.y+cy/innerHeight*vb.h;
+  const nw=Math.min(Math.max(vb.w*f,900),FULL.w*3),k=nw/vb.w;vb={x:px-(px-vb.x)*k,y:py-(py-vb.y)*k,w:nw,h:vb.h*k};apply();resetBtn.hidden=false}
+svg.addEventListener("wheel",e=>{e.preventDefault();cancelAnimationFrame(anim);
+  if(e.ctrlKey||Math.abs(e.deltaX)<1)zoomAt(Math.exp(e.deltaY*(e.ctrlKey?0.01:0.0016)),e.clientX,e.clientY);
+  else{vb.x+=e.deltaX/innerWidth*vb.w;vb.y+=e.deltaY/innerHeight*vb.h;apply()}},{passive:false});
+const ptrs=new Map();let last=null,moved=false,pinch=null,dragging=false;
+svg.addEventListener("pointerdown",e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;last={x:e.clientX,y:e.clientY};
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y)}});
+svg.addEventListener("pointermove",e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);cancelAnimationFrame(anim);zoomAt(pinch/d,(a.x+b.x)/2,(a.y+b.y)/2);pinch=d;moved=true;return}
+  const dx=e.clientX-last.x,dy=e.clientY-last.y;
+  if(!moved&&Math.abs(dx)+Math.abs(dy)>4){moved=true;dragging=true;svg.classList.add("drag");try{svg.setPointerCapture(e.pointerId)}catch(_){}}
+  if(moved){cancelAnimationFrame(anim);vb.x-=dx/innerWidth*vb.w;vb.y-=dy/innerHeight*vb.h;apply();resetBtn.hidden=false}
+  last={x:e.clientX,y:e.clientY}});
+const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size){svg.classList.remove("drag");setTimeout(()=>dragging=false,0)}};
+svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
+svg.addEventListener("click",e=>{if(moved)return;if(!e.target.closest(".lblg")&&selected)clearSel()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")showAll();
+  if(e.key==="+"||e.key==="=")zoomAt(.75,innerWidth/2,innerHeight/2);if(e.key==="-")zoomAt(1/.75,innerWidth/2,innerHeight/2)});
+mini.addEventListener("click",e=>{const pt=mini.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const p=pt.matrixTransform(mini.getScreenCTM().inverse());
+  cancelAnimationFrame(anim);vb.x=p.x-vb.w/2;vb.y=p.y-vb.h/2;apply();resetBtn.hidden=false});
+addEventListener("resize",()=>{const c={x:vb.x+vb.w/2,y:vb.y+vb.h/2},s=innerWidth/vb.w;vb={w:innerWidth/s,h:innerHeight/s,x:0,y:0};vb.x=c.x-vb.w/2;vb.y=c.y-vb.h/2;lastScale=0;apply()});
+
+/* ---------- link naar één lus: ...#vertrouwen ---------- */
+function setHash(h){try{history.replaceState(null,"",h?"#"+h:location.pathname+location.search)}catch(e){}}
+function fromHash(){const h=decodeURIComponent(location.hash.slice(1));if(loopSet[h])select(h,true)}
+addEventListener("hashchange",fromHash);
+
+vb=fit(FULL);apply();
+const how=document.getElementById("how");let demoT=[],touched=false;
+const stopDemo=()=>{touched=true;demoT.forEach(clearTimeout);demoT=[]};
+["pointerdown","wheel","keydown"].forEach(ev=>addEventListener(ev,stopDemo,{once:true,capture:true}));
+function demo(){if(touched||selected)return;demoT.push(setTimeout(()=>{if(!touched&&!selected)focus("vertrouwen")},900));
+  demoT.push(setTimeout(()=>{if(!touched&&!selected)focus(null)},2900))}
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{lastScale=0;apply()});
+fromHash();if(!location.hash)demo();
+}
+</script>
+</body>
+</html>
